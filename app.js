@@ -57,6 +57,7 @@ const LANGUAGE_NAMES = {
   ru: "Russian",
 };
 const MAX_RESULTS = 20;
+const ARCHIVE_CUTOFF = "2026-12-14";
 
 const resultsGrid = document.querySelector("#results-grid");
 const resultsCount = document.querySelector("#results-count");
@@ -72,6 +73,7 @@ const addFavoriteButton = document.querySelector("#add-favorite");
 let movies = [];
 let favorites = [];
 let discoveryMode = "release";
+let catalogSource = "sample";
 
 function clamp(value) {
   return Math.max(0, Math.min(5, value));
@@ -111,6 +113,9 @@ function certificationLabels(movie) {
 }
 
 function maturityLabel(movie) {
+  if (catalogSource === "sample") {
+    return "";
+  }
   const certifications = movie.certifications || {};
   const indiaRatings = (certifications.IN || []).map((value) => String(value).trim().toUpperCase());
   if (indiaRatings.includes("A")) {
@@ -157,17 +162,13 @@ function formatDate(value) {
 }
 
 function releaseLabel(movie) {
-  if (!movie.release_date) {
+  if (!movie.release_date || movie.release_date > ARCHIVE_CUTOFF) {
     return "";
   }
   const releaseDate = new Date(`${movie.release_date}T00:00:00Z`);
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  const daysUntilRelease = Math.ceil((releaseDate - today) / 86_400_000);
-  if (daysUntilRelease > 0 && daysUntilRelease <= 45) {
-    return "Coming soon";
-  }
-  if (daysUntilRelease < 0 && daysUntilRelease >= -14) {
+  const cutoffDate = new Date(`${ARCHIVE_CUTOFF}T00:00:00Z`);
+  const daysSinceRelease = Math.floor((cutoffDate - releaseDate) / 86_400_000);
+  if (daysSinceRelease >= 0 && daysSinceRelease <= 14) {
     return "Just released";
   }
   return "";
@@ -185,6 +186,15 @@ function languageName(code) {
   return LANGUAGE_NAMES[code] || (code ? `${code.toUpperCase()} audio` : "Language not listed");
 }
 
+function ordinalPercentile(value) {
+  const percentile = Math.round(value);
+  const finalTwoDigits = percentile % 100;
+  const suffix = finalTwoDigits >= 11 && finalTwoDigits <= 13
+    ? "th"
+    : ({ 1: "st", 2: "nd", 3: "rd" }[percentile % 10] || "th");
+  return `${percentile}${suffix}`;
+}
+
 function posterMarkup(movie) {
   const path = movie.poster_path;
   if (typeof path === "string" && /^\/[a-zA-Z0-9._-]+$/.test(path)) {
@@ -199,19 +209,25 @@ function movieCard(movie, score) {
   const maturity = maturityLabel(movie);
   const release = releaseLabel(movie);
   const rating = Number(movie.vote_average);
+  const peerComparison = movie.peer_comparison;
   const countries = (movie.production_countries || []).slice(0, 2).map(countryName).join(" · ");
   const genres = (movie.genres || []).slice(0, 3);
   const scoreMarkup = Number.isFinite(score)
     ? `<span class="match-score">${Math.round(score)}% match</span>`
     : "";
-  const ratingMarkup = rating > 0
-    ? `<span class="rating-chip"><span aria-hidden="true">★</span> ${rating.toFixed(1)}</span>`
-    : `<span class="rating-chip rating-unrated">Not rated</span>`;
+  const ratingMarkup = catalogSource === "sample"
+    ? '<span class="rating-chip rating-unrated">Example data</span>'
+    : rating > 0
+      ? `<span class="rating-chip"><span aria-hidden="true">★</span> ${rating.toFixed(1)}</span>`
+      : '<span class="rating-chip rating-unrated">Not rated</span>';
   const maturityMarkup = maturity
     ? `<span class="badge badge-mature">${escapeHtml(maturity)}</span>`
     : "";
   const releaseMarkup = release
     ? `<span class="badge badge-release">${release}</span>`
+    : "";
+  const comparisonMarkup = peerComparison
+    ? `<div class="peer-comparison"><span>Language peers: <strong>${ordinalPercentile(peerComparison.language_percentile)} percentile</strong> <small>(n=${peerComparison.language_cohort_size})</small></span><span>Genre peers: <strong>${ordinalPercentile(peerComparison.genre_percentile)} percentile</strong> <small>(avg across ${peerComparison.genre_count} genres; min n=${peerComparison.genre_cohort_size})</small></span></div>`
     : "";
 
   return `
@@ -229,6 +245,7 @@ function movieCard(movie, score) {
         <p class="movie-country">${escapeHtml(countries || "Country not listed")}</p>
         <p class="movie-overview">${escapeHtml(movie.overview || "No synopsis is available for this film yet.")}</p>
         <div class="genre-tags">${genres.map((genre) => `<span>${escapeHtml(genre)}</span>`).join("")}</div>
+        ${comparisonMarkup}
         <div class="movie-footer">
           ${scoreMarkup}
           <span>${escapeHtml(formatDate(movie.release_date))}</span>
@@ -251,9 +268,12 @@ function activeMoodTargets() {
 }
 
 function qualityScore(movie) {
-  const rating = Math.max(0, Math.min(10, Number(movie.vote_average) || 0)) * 10;
-  const votes = Math.max(0, Number(movie.vote_count) || 0);
-  const confidence = Math.min(100, Math.log10(votes + 1) * 33);
+  if (catalogSource === "sample") {
+    return { rating: 0, confidence: 0 };
+  }
+  const comparison = movie.peer_comparison;
+  const rating = Number(comparison?.balanced_percentile) || 0;
+  const confidence = Number(comparison?.rating_confidence) || 0;
   return { rating, confidence };
 }
 
@@ -350,6 +370,9 @@ function getFilteredMovies() {
     if (genre !== "all" && !(movie.genres || []).includes(genre)) {
       return false;
     }
+    if (movie.release_date && movie.release_date > ARCHIVE_CUTOFF) {
+      return false;
+    }
     if (!query) {
       return true;
     }
@@ -367,18 +390,16 @@ function getFilteredMovies() {
 function releaseOrder(left, right) {
   const leftDate = left.release_date ? new Date(`${left.release_date}T00:00:00Z`) : new Date(0);
   const rightDate = right.release_date ? new Date(`${right.release_date}T00:00:00Z`) : new Date(0);
-  const now = new Date();
-  const leftFuture = leftDate > now;
-  const rightFuture = rightDate > now;
-  if (leftFuture !== rightFuture) {
-    return leftFuture ? -1 : 1;
-  }
-  return leftFuture ? leftDate - rightDate : rightDate - leftDate;
+  return rightDate - leftDate;
 }
 
 function sortMovies(list) {
   const sortBy = document.querySelector("#sort-filter").value;
   return list.sort((left, right) => {
+    if (sortBy === "peer") {
+      return (Number(right.peer_comparison?.balanced_percentile) || -1)
+        - (Number(left.peer_comparison?.balanced_percentile) || -1);
+    }
     if (sortBy === "rating") {
       return (Number(right.vote_average) || 0) - (Number(left.vote_average) || 0);
     }
@@ -481,24 +502,26 @@ function renderFavorites() {
 }
 
 function setCatalogStatus(catalog) {
-  if (catalog.source === "sample") {
-    catalogStatus.textContent = "Demo catalogue · configure TMDB to receive current releases";
-  } else {
-    catalogStatus.textContent = `${catalog.movie_count || movies.length} films · refreshed from TMDB`;
-  }
-  if (catalog.updated_at) {
-    const updated = new Date(catalog.updated_at);
-    catalogUpdated.textContent = Number.isNaN(updated.getTime())
-      ? ""
-      : `Updated ${new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(updated)}`;
-  } else {
-    catalogUpdated.textContent = "Example titles";
-  }
+  catalogSource = catalog.source || "unknown";
+  const sortFilter = document.querySelector("#sort-filter");
+  sortFilter.querySelector('[value="rating"]').disabled = catalogSource === "sample";
+  sortFilter.querySelector('[value="popularity"]').disabled = catalogSource === "sample";
+  sortFilter.querySelector('[value="peer"]').disabled = !movies.some((movie) => movie.peer_comparison);
+  document.querySelector("#mature-toggle").disabled = catalogSource === "sample";
+
+  catalogStatus.textContent = catalogSource === "sample"
+    ? "Illustrative sample only · verified film data is not loaded"
+    : `${catalog.movie_count || movies.length} films · static archive`;
+
+  const snapshotDate = catalog.snapshot_date || ARCHIVE_CUTOFF;
+  catalogUpdated.textContent = catalogSource === "sample"
+    ? "Planned snapshot: 14 Dec 2026"
+    : `Snapshot through ${formatDate(snapshotDate)}`;
 }
 
 async function loadCatalog() {
   try {
-    const response = await fetch("./data/movies.json", { cache: "no-store" });
+    const response = await fetch("./data/movies.json");
     if (!response.ok) {
       throw new Error(`Catalogue request failed (HTTP ${response.status}).`);
     }

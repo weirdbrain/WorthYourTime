@@ -1,10 +1,35 @@
-# worthyourtime
+# WorthYourTime
 
-An original, static movie-discovery site for Indian cinema and films from Asia, Europe and the Americas. It offers two recommendation paths: match selected moods or find films whose mood profiles correlate with films you already like.
+WorthYourTime is being reshaped into a **static, historical film archive** with a planned snapshot cutoff of **14 December 2026**. It focuses on Hindi, Telugu, Tamil, Malayalam and Kannada cinema, alongside English-language films worldwide.
 
-The site takes inspiration from the broad discovery flow described publicly by MovieDive. It does not copy MovieDive's code, wording, visual design, rating dataset or exact dimensions. WorthYourTime derives its own transparent mood estimates from TMDB genre metadata; these estimates are starting points, not human or AI assessments of a film.
+The current 16-title catalogue is illustrative UI data only. Its ratings, certificates, summaries and popularity values are not verified and must not be used to judge or compare films. The site hides sample ratings and certifications. No film-data import or scheduled update is active while source terms are being checked.
 
-## Run locally
+## Data sources and reuse
+
+- **IMDb datasets are not suitable for this public site.** IMDb's [official non-commercial dataset terms](https://help.imdb.com/article/imdb/general-information/can-i-use-imdb-data-in-my-software/G5JTRESSHJBBHTGX) restrict use to personal, non-commercial purposes and prohibit republishing or repurposing the data as an online/offline movie-information database.
+- **Wikidata structured data is CC0.** It can supplement identifiers, original language, country, release year, genres and credited people, but coverage varies and it does not supply reliable audience ratings or full synopses. See [Wikidata licensing](https://www.wikidata.org/wiki/Wikidata:Licensing).
+- **CBFC annual certification lists** can help verify Indian film certificates. They are published as year-specific documents on the [CBFC website](https://www.cbfcindia.gov.in/cbfcAdmin/), not as a complete audience-rating catalogue.
+- **TMDB is on hold pending terms verification.** It may provide richer structured metadata, posters and global audience ratings, but its current rules for caching and bundling records into a public static site have not been verified. Do not add a TMDB token, run the old updater, or publish TMDB-sourced catalogue data until that review is complete.
+
+## Comparison model
+
+`scripts/build_peer_comparisons.py` implements the comparison calculation for a verified, dated catalogue. It refuses to score the illustrative sample. When a permitted catalogue is available, the site will show **global audience ratings as global**, not as a proxy for Indian audience opinion.
+
+For each peer group, a movie's rating is shrunk toward that group's mean:
+
+`adjusted = (votes × rating + 100 × peer_mean) / (votes + 100)`
+
+The site then shows separate language-peer and genre-peer percentiles, with cohort sizes. Hindi, Telugu, Tamil, Malayalam and Kannada language groups use Indian-film peers; English-language groups are worldwide. Genre percentiles average the movie's qualifying genres (Indian peers for Indian-language films, worldwide peers for English). The balanced comparison is the mean of the language and genre percentiles. Cohorts with fewer than 20 rated films are omitted instead of presented as reliable. Mood matching remains a separate, explainable content-based feature.
+
+Run the focused Python checks with:
+
+```sh
+python3 -m unittest discover -s tests -v
+```
+
+Language, production country, genre and CBFC certificate are independent metadata. The system will not infer a film's quality or emotional character from its language.
+
+## Preview locally
 
 From this folder, run:
 
@@ -12,40 +37,10 @@ From this folder, run:
 python3 -m http.server 8000
 ```
 
-Open `http://localhost:8000`. The included catalogue is labelled as sample data so the interface works before a live data token is configured.
+Open `http://localhost:8000`. The page will clearly identify the current entries as illustrative.
 
-## Live catalogue and sources
+## Project files
 
-The included sample catalogue is illustrative: its ratings, certifications, summaries and popularity values are examples, not current TMDB data. The scheduled GitHub Actions workflow uses the official [TMDB API](https://developer.themoviedb.org/docs/getting-started) to refresh upcoming/recent releases and trending films. It checks Indian release markets and Telugu, Tamil, Malayalam, Kannada and Hindi original-language releases, plus selected markets in North America, Europe, Japan, China, Korea and Russia. TMDB supplies titles, summaries, genres, release dates, country certifications, ratings and poster paths.
-
-This project does not scrape IMDb or Wikipedia. IMDb's publicly browsable site is not treated as an open movie-metadata API here. The workflow never embeds an API credential in browser JavaScript or the generated catalogue.
-
-### Configure automatic updates
-
-1. Create a TMDB account and request an API **Read Access Token** from its developer settings.
-2. On GitHub, create an empty repository named `worthyourtime` under `weirdbrain`. Do not initialize it with a README, license or `.gitignore`; that avoids the unrelated-history push rejection you encountered earlier.
-3. From this project folder, connect and push the local project:
-
-   ```sh
-   git init -b main
-   git add .
-   git commit -m "Initial WorthYourTime site"
-   git remote add origin https://github.com/weirdbrain/worthyourtime.git
-   git push -u origin main
-   ```
-
-4. In the repository, open **Settings → Secrets and variables → Actions → New repository secret**. Name it `TMDB_ACCESS_TOKEN` and paste the Read Access Token as its value. Do not commit the token to a file.
-5. In **Settings → Pages**, choose **Deploy from a branch**, select `main` and `/(root)`, and save. For free GitHub Pages, make the repository public. After deployment, the site URL will be `https://weirdbrain.github.io/worthyourtime/`.
-6. Open **Actions → Refresh film catalogue** and run the workflow once with **Run workflow**. After that, it refreshes daily and commits updated `data/movies.json`; GitHub Pages republishes the site.
-
-The update script uses only Python's standard library. If the API token is missing or TMDB rejects the request, the workflow reports an error instead of replacing the catalogue with a success-shaped empty file.
-
-## Age labels and mood scores
-
-The catalogue displays country-specific certifications when TMDB provides them. An Indian `A` certificate or equivalent strict 18+ certification is marked in red; other mature flags are labelled separately. Certification can vary by country, so check the local rating before watching. Explicit adult titles are not requested from TMDB.
-
-Mood estimates are derived consistently from genre metadata. Matching ranks films by distance from selected mood targets; favourite-film matching uses Pearson correlation over those same profiles, with TMDB rating and vote count as light quality/confidence tie-breakers. This is a simple, explainable recommendation model, not a claim about a film's objective emotional effect.
-
-## Attribution
-
-Movie metadata and images are provided by TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Review TMDB's current [API documentation](https://developer.themoviedb.org/docs/getting-started) and [attribution requirements](https://developer.themoviedb.org/docs/attribution-requirements) before publishing.
+- `index.html`, `styles.css`, `app.js` — static discovery interface.
+- `data/movies.json` — illustrative catalogue; replace only after a source and its reuse terms are verified.
+- `scripts/update_catalog.py` — previous recent-release TMDB prototype; it is not connected to a workflow and should not be run for this historical archive.

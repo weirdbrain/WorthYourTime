@@ -761,6 +761,25 @@ textarea {
   font-weight: 650;
 }
 
+.peer-comparison {
+  display: grid;
+  gap: 3px;
+  margin-top: 8px;
+  color: #416d70;
+  font-size: 8px;
+  line-height: 1.4;
+}
+
+.peer-comparison strong {
+  color: var(--green);
+  font-weight: 800;
+}
+
+.peer-comparison small {
+  color: #819095;
+  font-size: 8px;
+}
+
 .movie-footer {
   display: flex;
   align-items: center;
