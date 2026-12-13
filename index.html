@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#e9f7fc">
+    <meta name="description" content="Find a film worth your time. Explore Indian and international films by mood, language, genre and similarity.">
+    <title>worthyourtime — find a film worth your time</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="./" aria-label="worthyourtime home">
+        <span class="brand-mark" aria-hidden="true">w<span>·</span>t</span>
+        <span>worthyourtime</span>
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="#discover">Find a film</a>
+        <a href="#how-it-works">How matching works</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="intro">
+        <div class="intro-copy">
+          <p class="eyebrow"><span class="live-dot"></span> FILMS FROM INDIA &amp; AROUND THE WORLD</p>
+          <h1>Good films.<br><span>Better picks.</span></h1>
+          <p>Tell us the feeling you’re after, or name films you love. Discover Telugu, Tamil, Malayalam, Kannada and Hindi cinema alongside films from Asia, Europe and the Americas.</p>
+          <a class="intro-link" href="#discover">Find your next film <span aria-hidden="true">↓</span></a>
+        </div>
+        <div class="intro-note">
+          <span class="note-icon" aria-hidden="true">✳</span>
+          <p>A film recommendation should feel personal—not like another top-ten list.</p>
+          <span class="note-caption">MOOD FIRST. REGION SECOND.</span>
+        </div>
+      </section>
+
+      <section class="catalog-strip" aria-label="Catalogue status">
+        <span class="live-dot"></span>
+        <span id="catalog-status" role="status">Loading the film catalogue…</span>
+        <span id="catalog-updated" class="catalog-updated"></span>
+      </section>
+
+      <section class="discover-section" id="discover">
+        <div class="section-title">
+          <div>
+            <p class="eyebrow">YOUR NEXT WATCH</p>
+            <h2>What feels right tonight?</h2>
+          </div>
+          <p class="section-hint">Fine-tune a few moods, choose where and what to explore, then let the films find you.</p>
+        </div>
+
+        <div class="discovery-layout">
+          <aside class="controls-panel" aria-label="Film discovery controls">
+            <div class="panel-heading">
+              <span class="panel-icon" aria-hidden="true">⌕</span>
+              <h3>Shape your search</h3>
+            </div>
+
+            <label class="field-label" for="search-input">Search titles, people or genres</label>
+            <input id="search-input" type="search" placeholder="Try a title or a genre…" autocomplete="off">
+
+            <div class="filter-row">
+              <div>
+                <label class="field-label" for="language-filter">Language</label>
+                <select id="language-filter">
+                  <option value="all">All languages</option>
+                  <option value="te">Telugu</option>
+                  <option value="ta">Tamil</option>
+                  <option value="ml">Malayalam</option>
+                  <option value="kn">Kannada</option>
+                  <option value="hi">Hindi</option>
+                  <option value="en">English</option>
+                  <option value="ja">Japanese</option>
+                  <option value="zh">Chinese</option>
+                  <option value="ko">Korean</option>
+                  <option value="fr">French</option>
+                  <option value="de">German</option>
+                  <option value="es">Spanish</option>
+                  <option value="ru">Russian</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="region-filter">Film country</label>
+                <select id="region-filter">
+                  <option value="all">Anywhere</option>
+                  <option value="IN">India</option>
+                  <option value="US">United States</option>
+                  <option value="GB">United Kingdom</option>
+                  <option value="EU">Europe</option>
+                  <option value="JP">Japan</option>
+                  <option value="CN">China</option>
+                  <option value="KR">South Korea</option>
+                  <option value="RU">Russia</option>
+                  <option value="other">Other countries</option>
+                </select>
+              </div>
+            </div>
+
+            <label class="field-label" for="genre-filter">Genre</label>
+            <select id="genre-filter">
+              <option value="all">All genres</option>
+            </select>
+
+            <label class="mature-toggle">
+              <input id="mature-toggle" type="checkbox">
+              <span class="toggle-track" aria-hidden="true"></span>
+              <span>Include mature / 18+ films</span>
+            </label>
+
+            <div class="mood-heading">
+              <h3>Mood match</h3>
+              <p>Use the moods that matter. Leave others off.</p>
+            </div>
+
+            <div class="mood-list">
+              <div class="mood-control">
+                <label class="mood-enable"><input type="checkbox" class="mood-use" value="uplifting" checked><span>Uplifting</span></label>
+                <span class="mood-value" data-value-for="uplifting">3</span>
+                <input class="mood-range" type="range" min="0" max="5" step="1" value="3" data-mood="uplifting" aria-label="Uplifting level">
+              </div>
+              <div class="mood-control">
+                <label class="mood-enable"><input type="checkbox" class="mood-use" value="intense"><span>Intense</span></label>
+                <span class="mood-value" data-value-for="intense">3</span>
+                <input class="mood-range" type="range" min="0" max="5" step="1" value="3" data-mood="intense" aria-label="Intensity level">
+              </div>
+              <div class="mood-control">
+                <label class="mood-enable"><input type="checkbox" class="mood-use" value="thoughtful" checked><span>Thought-provoking</span></label>
+                <span class="mood-value" data-value-for="thoughtful">4</span>
+                <input class="mood-range" type="range" min="0" max="5" step="1" value="4" data-mood="thoughtful" aria-label="Thought-provoking level">
+              </div>
+              <div class="mood-control">
+                <label class="mood-enable"><input type="checkbox" class="mood-use" value="romantic"><span>Romantic</span></label>
+                <span class="mood-value" data-value-for="romantic">2</span>
+                <input class="mood-range" type="range" min="0" max="5" step="1" value="2" data-mood="romantic" aria-label="Romance level">
+              </div>
+              <div class="mood-control">
+                <label class="mood-enable"><input type="checkbox" class="mood-use" value="funny"><span>Funny</span></label>
+                <span class="mood-value" data-value-for="funny">2</span>
+                <input class="mood-range" type="range" min="0" max="5" step="1" value="2" data-mood="funny" aria-label="Humour level">
+              </div>
+              <div class="mood-control">
+                <label class="mood-enable"><input type="checkbox" class="mood-use" value="spectacular"><span>Spectacular</span></label>
+                <span class="mood-value" data-value-for="spectacular">3</span>
+                <input class="mood-range" type="range" min="0" max="5" step="1" value="3" data-mood="spectacular" aria-label="Spectacle level">
+              </div>
+              <div class="mood-control">
+                <label class="mood-enable"><input type="checkbox" class="mood-use" value="suspenseful"><span>Suspenseful</span></label>
+                <span class="mood-value" data-value-for="suspenseful">2</span>
+                <input class="mood-range" type="range" min="0" max="5" step="1" value="2" data-mood="suspenseful" aria-label="Suspense level">
+              </div>
+              <div class="mood-control">
+                <label class="mood-enable"><input type="checkbox" class="mood-use" value="family"><span>Family-friendly</span></label>
+                <span class="mood-value" data-value-for="family">3</span>
+                <input class="mood-range" type="range" min="0" max="5" step="1" value="3" data-mood="family" aria-label="Family-friendly level">
+              </div>
+            </div>
+            <button class="button button-primary full-button" id="mood-search" type="button">Match my mood <span aria-hidden="true">↗</span></button>
+
+            <div class="favorite-search">
+              <div class="mood-heading">
+                <h3>Start with films you like</h3>
+                <p>Add up to three favourites to find films with a similar mood profile.</p>
+              </div>
+              <div class="favorite-picker">
+                <select id="favorite-film" aria-label="Choose a film you like">
+                  <option value="">Choose a film…</option>
+                </select>
+                <button class="button button-outline" id="add-favorite" type="button">Add</button>
+              </div>
+              <div class="favorite-list" id="favorite-list" aria-live="polite"></div>
+              <button class="button button-secondary full-button" id="similar-search" type="button">Find similar films <span aria-hidden="true">↗</span></button>
+            </div>
+          </aside>
+
+          <div class="results-panel">
+            <div class="results-toolbar">
+              <div>
+                <p class="eyebrow">THE SHORTLIST</p>
+                <h3 id="results-heading">Films to explore</h3>
+              </div>
+              <label class="sort-control">
+                <span>Sort by</span>
+                <select id="sort-filter">
+                  <option value="release">Release date</option>
+                  <option value="rating">TMDB rating</option>
+                  <option value="popularity">Trending</option>
+                  <option value="title">Title</option>
+                </select>
+              </label>
+            </div>
+            <div class="results-meta">
+              <span id="results-count" aria-live="polite">Loading films…</span>
+              <span class="metadata-note">Mood scores are genre-based estimates</span>
+            </div>
+            <div id="results-grid" class="results-grid" aria-live="polite"></div>
+            <p class="empty-state" id="empty-state" hidden>No films match those filters yet. Try another language, country, or mood.</p>
+            <p class="error-state" id="error-state" role="alert" hidden></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="method-section" id="how-it-works">
+        <div class="method-intro">
+          <p class="eyebrow">A LITTLE ABOUT THE MATCH</p>
+          <h2>Not just a score.<br><span>A feeling.</span></h2>
+          <p>WorthYourTime uses its own simple, explainable matching system. It’s a starting point for discovery—not a promise that everyone will love the same film.</p>
+        </div>
+        <div class="method-steps">
+          <article>
+            <span class="step-number">01</span>
+            <h3>Match a mood</h3>
+            <p>Your selected sliders become a mood profile. Films with closer genre-derived profiles rise to the top, with ratings used as a light tie-breaker.</p>
+          </article>
+          <article>
+            <span class="step-number">02</span>
+            <h3>Find your neighbours</h3>
+            <p>Choose films you like. Pearson correlation compares their mood profiles with the catalogue and surfaces films with a similar balance.</p>
+          </article>
+          <article>
+            <span class="step-number">03</span>
+            <h3>Keep discovering</h3>
+            <p>A scheduled catalogue refresh brings in new and upcoming releases from India and selected film markets around the world.</p>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">w<span>·</span>t</span><span>worthyourtime</span></a>
+      <p class="footer-copy">Movie metadata and images are provided by TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+      <a class="tmdb-link" href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">About TMDB ↗</a>
+    </footer>
+  </body>
+</html>
