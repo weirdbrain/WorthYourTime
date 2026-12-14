@@ -1,139 +1,32 @@
-const GENRE_WEIGHTS = {
-  "Action": { intense: 1.2, spectacular: 0.8, suspenseful: 0.4, family: -0.3 },
-  "Adventure": { uplifting: 0.4, spectacular: 1.2, family: 0.3 },
-  "Animation": { uplifting: 0.6, funny: 0.4, spectacular: 0.5, family: 1.2 },
-  "Comedy": { uplifting: 0.8, funny: 2.8, family: 0.3 },
-  "Crime": { intense: 0.4, thoughtful: 0.2, suspenseful: 0.5, family: -0.4 },
-  "Documentary": { thoughtful: 1.7, spectacular: 0.2 },
-  "Drama": { thoughtful: 0.9, romantic: 0.3 },
-  "Family": { uplifting: 0.8, family: 2.7 },
-  "Fantasy": { spectacular: 0.8, family: 0.2 },
-  "History": { thoughtful: 0.9, spectacular: 0.3 },
-  "Horror": { intense: 1.5, suspenseful: 1.3, family: -1.7 },
-  "Music": { uplifting: 0.3, spectacular: 0.5 },
-  "Mystery": { thoughtful: 0.5, suspenseful: 0.8 },
-  "Romance": { uplifting: 0.2, romantic: 2.7 },
-  "Science Fiction": { thoughtful: 0.7, spectacular: 0.8 },
-  "Thriller": { intense: 1.1, suspenseful: 1.8, family: -0.3 },
-  "War": { intense: 1.1, thoughtful: 0.4, family: -0.7 },
-  "Western": { intense: 0.4, spectacular: 0.3 },
-  "TV Movie": {},
-};
-
-const MOOD_KEYS = [
-  "uplifting",
-  "intense",
-  "thoughtful",
-  "romantic",
-  "funny",
-  "spectacular",
-  "suspenseful",
-  "family",
-];
-const REGION_GROUPS = {
-  EU: [
-    "AD", "AL", "AT", "BA", "BE", "BG", "BY", "CH", "CY", "CZ", "DE", "DK",
-    "EE", "ES", "FI", "FR", "GB", "GR", "HR", "HU", "IE", "IS", "IT", "LI",
-    "LT", "LU", "LV", "MC", "MD", "ME", "MK", "MT", "NL", "NO", "PL", "PT",
-    "RO", "RS", "SE", "SI", "SK", "SM", "UA", "VA",
-  ],
-};
-const KNOWN_LANGUAGES = new Set([
-  "te", "ta", "ml", "kn", "hi", "en", "ja", "zh", "ko", "fr", "de", "es", "ru",
-]);
 const LANGUAGE_NAMES = {
   te: "Telugu",
+  hi: "Hindi",
   ta: "Tamil",
   ml: "Malayalam",
   kn: "Kannada",
-  hi: "Hindi",
   en: "English",
-  ja: "Japanese",
-  zh: "Chinese",
-  ko: "Korean",
-  fr: "French",
-  de: "German",
-  es: "Spanish",
-  ru: "Russian",
 };
-const MAX_RESULTS = 20;
-const ARCHIVE_CUTOFF = "2026-12-14";
+const LANGUAGE_ORDER = ["te", "hi", "ta", "ml", "kn"];
 
-const resultsGrid = document.querySelector("#results-grid");
-const resultsCount = document.querySelector("#results-count");
-const resultsHeading = document.querySelector("#results-heading");
-const emptyState = document.querySelector("#empty-state");
-const errorState = document.querySelector("#error-state");
 const catalogStatus = document.querySelector("#catalog-status");
 const catalogUpdated = document.querySelector("#catalog-updated");
-const favoriteFilmSelect = document.querySelector("#favorite-film");
-const favoriteList = document.querySelector("#favorite-list");
-const addFavoriteButton = document.querySelector("#add-favorite");
+const tickerTrack = document.querySelector("#ticker-track");
+const tickerToggle = document.querySelector("#ticker-toggle");
+const searchInput = document.querySelector("#search-input");
+const movieOptions = document.querySelector("#movie-options");
+const languageFilter = document.querySelector("#language-filter");
+const genreFilter = document.querySelector("#genre-filter");
+const countryFilter = document.querySelector("#country-filter");
+const searchButton = document.querySelector("#search-similar");
+const searchStatus = document.querySelector("#search-status");
+const selectedFilmContainer = document.querySelector("#selected-film");
+const networkGroups = document.querySelector("#network-groups");
+const networkShell = document.querySelector("#network-shell");
+const networkLinks = document.querySelector("#network-links");
 
 let movies = [];
-let favorites = [];
-let discoveryMode = "release";
-let catalogSource = "sample";
-
-function clamp(value) {
-  return Math.max(0, Math.min(5, value));
-}
-
-function moodProfile(movie) {
-  const profile = {
-    uplifting: 1.2,
-    intense: 0.8,
-    thoughtful: 1.1,
-    romantic: 0.5,
-    funny: 0.6,
-    spectacular: 0.7,
-    suspenseful: 0.4,
-    family: 1.1,
-  };
-
-  (movie.genres || []).forEach((genre) => {
-    Object.entries(GENRE_WEIGHTS[genre] || {}).forEach(([mood, weight]) => {
-      profile[mood] += weight;
-    });
-  });
-
-  if (movie.adult) {
-    profile.family -= 2;
-  }
-
-  Object.keys(profile).forEach((mood) => {
-    profile[mood] = clamp(profile[mood]);
-  });
-  return profile;
-}
-
-function certificationLabels(movie) {
-  const certifications = movie.certifications || {};
-  return Object.values(certifications).flat().map((value) => String(value).trim().toUpperCase());
-}
-
-function maturityLabel(movie) {
-  if (catalogSource === "sample") {
-    return "";
-  }
-  const certifications = movie.certifications || {};
-  const indiaRatings = (certifications.IN || []).map((value) => String(value).trim().toUpperCase());
-  if (indiaRatings.includes("A")) {
-    return "18+ · India";
-  }
-
-  const allRatings = certificationLabels(movie);
-  if (allRatings.some((rating) => ["18", "18+", "R18+", "R-18"].includes(rating))) {
-    return "18+";
-  }
-  if (allRatings.includes("NC-17")) {
-    return "NC-17";
-  }
-  if (allRatings.includes("R") || movie.adult) {
-    return "Mature";
-  }
-  return "";
-}
+let currentFilm = null;
+let ratingsVerified = false;
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -145,469 +38,403 @@ function escapeHtml(value) {
   })[character]);
 }
 
-function formatDate(value) {
-  if (!value) {
-    return "Release date not listed";
-  }
-  const date = new Date(`${value}T00:00:00Z`);
-  if (Number.isNaN(date.getTime())) {
-    return "Release date not listed";
-  }
-  return new Intl.DateTimeFormat("en", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(date);
-}
-
-function releaseLabel(movie) {
-  if (!movie.release_date || movie.release_date > ARCHIVE_CUTOFF) {
-    return "";
-  }
-  const releaseDate = new Date(`${movie.release_date}T00:00:00Z`);
-  const cutoffDate = new Date(`${ARCHIVE_CUTOFF}T00:00:00Z`);
-  const daysSinceRelease = Math.floor((cutoffDate - releaseDate) / 86_400_000);
-  if (daysSinceRelease >= 0 && daysSinceRelease <= 14) {
-    return "Just released";
-  }
-  return "";
+function languageName(code) {
+  return LANGUAGE_NAMES[code] || `${String(code || "Unknown").toUpperCase()} audio`;
 }
 
 function countryName(code) {
+  return new Intl.DisplayNames(["en"], { type: "region" }).of(code) || code;
+}
+
+function isIndianFilm(movie) {
+  return (movie.production_countries || []).includes("IN");
+}
+
+function matchesFilters(movie) {
+  const languageMatches = languageFilter.value === "all"
+    || movie.original_language === languageFilter.value;
+  const genreMatches = genreFilter.value === "all"
+    || (movie.genres || []).some((genre) => genre.toLowerCase() === genreFilter.value);
+  const countryMatches = countryFilter.value === "all"
+    || (movie.production_countries || []).includes(countryFilter.value);
+  return languageMatches && genreMatches && countryMatches;
+}
+
+function normalizedSet(values) {
+  return new Set((values || []).map((value) => String(value).trim().toLowerCase()));
+}
+
+function overlap(left, right) {
+  return [...left].filter((value) => right.has(value));
+}
+
+function jaccard(left, right) {
+  if (!left.size || !right.size) {
+    return 0;
+  }
+  const shared = overlap(left, right).length;
+  return shared / (left.size + right.size - shared);
+}
+
+function ratingDistance(left, right) {
+  if (!ratingsVerified) {
+    return null;
+  }
+  const leftScore = left.peer_comparison?.balanced_percentile;
+  const rightScore = right.peer_comparison?.balanced_percentile;
+  if (!Number.isFinite(leftScore) || !Number.isFinite(rightScore)) {
+    return null;
+  }
+  return Math.abs(leftScore - rightScore);
+}
+
+function connectionScore(selected, candidate) {
+  const genreScore = jaccard(normalizedSet(selected.genres), normalizedSet(candidate.genres));
+  const themeScore = jaccard(normalizedSet(selected.themes), normalizedSet(candidate.themes));
+  const distance = ratingDistance(selected, candidate);
+  if (distance === null) {
+    return (genreScore + themeScore) / 2;
+  }
+  return (genreScore * 0.4) + (themeScore * 0.4) + ((1 - distance / 100) * 0.2);
+}
+
+function connectionReasons(selected, candidate) {
+  const sharedGenres = overlap(
+    normalizedSet(selected.genres),
+    normalizedSet(candidate.genres),
+  );
+  const sharedThemes = overlap(
+    normalizedSet(selected.themes),
+    normalizedSet(candidate.themes),
+  );
+  return [
+    ...sharedThemes.map((theme) => ({ label: theme, kind: "theme" })),
+    ...sharedGenres.map((genre) => ({ label: genre, kind: "genre" })),
+  ].slice(0, 4);
+}
+
+function verifiedSourceLink(movie) {
   try {
-    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) || code;
-  } catch {
-    return code;
-  }
-}
-
-function languageName(code) {
-  return LANGUAGE_NAMES[code] || (code ? `${code.toUpperCase()} audio` : "Language not listed");
-}
-
-function ordinalPercentile(value) {
-  const percentile = Math.round(value);
-  const finalTwoDigits = percentile % 100;
-  const suffix = finalTwoDigits >= 11 && finalTwoDigits <= 13
-    ? "th"
-    : ({ 1: "st", 2: "nd", 3: "rd" }[percentile % 10] || "th");
-  return `${percentile}${suffix}`;
-}
-
-function posterMarkup(movie) {
-  const path = movie.poster_path;
-  if (typeof path === "string" && /^\/[a-zA-Z0-9._-]+$/.test(path)) {
-    const url = `https://image.tmdb.org/t/p/w342${path}`;
-    return `<img class="poster-image" src="${url}" alt="Poster for ${escapeHtml(movie.title)}" loading="lazy">`;
-  }
-  const initials = escapeHtml((movie.title || "?").slice(0, 1).toUpperCase());
-  return `<span class="poster-placeholder" aria-hidden="true">${initials}</span>`;
-}
-
-function movieCard(movie, score) {
-  const maturity = maturityLabel(movie);
-  const release = releaseLabel(movie);
-  const rating = Number(movie.vote_average);
-  const peerComparison = movie.peer_comparison;
-  const countries = (movie.production_countries || []).slice(0, 2).map(countryName).join(" · ");
-  const genres = (movie.genres || []).slice(0, 3);
-  const scoreMarkup = Number.isFinite(score)
-    ? `<span class="match-score">${Math.round(score)}% match</span>`
-    : "";
-  const ratingMarkup = catalogSource === "sample"
-    ? '<span class="rating-chip rating-unrated">Example data</span>'
-    : rating > 0
-      ? `<span class="rating-chip"><span aria-hidden="true">★</span> ${rating.toFixed(1)}</span>`
-      : '<span class="rating-chip rating-unrated">Not rated</span>';
-  const maturityMarkup = maturity
-    ? `<span class="badge badge-mature">${escapeHtml(maturity)}</span>`
-    : "";
-  const releaseMarkup = release
-    ? `<span class="badge badge-release">${release}</span>`
-    : "";
-  const comparisonMarkup = peerComparison
-    ? `<div class="peer-comparison"><span>Language peers: <strong>${ordinalPercentile(peerComparison.language_percentile)} percentile</strong> <small>(n=${peerComparison.language_cohort_size})</small></span><span>Genre peers: <strong>${ordinalPercentile(peerComparison.genre_percentile)} percentile</strong> <small>(avg across ${peerComparison.genre_count} genres; min n=${peerComparison.genre_cohort_size})</small></span></div>`
-    : "";
-
-  return `
-    <article class="movie-card">
-      <div class="poster-frame">
-        ${posterMarkup(movie)}
-        <div class="poster-badges">${maturityMarkup}${releaseMarkup}</div>
-      </div>
-      <div class="movie-info">
-        <div class="movie-title-row">
-          <h4>${escapeHtml(movie.title)}</h4>
-          ${ratingMarkup}
-        </div>
-        <p class="movie-subtitle">${escapeHtml(movie.release_date?.slice(0, 4) || "Year n/a")} · ${escapeHtml(languageName(movie.original_language))}</p>
-        <p class="movie-country">${escapeHtml(countries || "Country not listed")}</p>
-        <p class="movie-overview">${escapeHtml(movie.overview || "No synopsis is available for this film yet.")}</p>
-        <div class="genre-tags">${genres.map((genre) => `<span>${escapeHtml(genre)}</span>`).join("")}</div>
-        ${comparisonMarkup}
-        <div class="movie-footer">
-          ${scoreMarkup}
-          <span>${escapeHtml(formatDate(movie.release_date))}</span>
-        </div>
-      </div>
-    </article>`;
-}
-
-function activeMoodTargets() {
-  const enabled = new Set(
-    [...document.querySelectorAll(".mood-use:checked")].map((input) => input.value),
-  );
-  const targets = {};
-  document.querySelectorAll(".mood-range").forEach((input) => {
-    if (enabled.has(input.dataset.mood)) {
-      targets[input.dataset.mood] = Number(input.value);
-    }
-  });
-  return targets;
-}
-
-function qualityScore(movie) {
-  if (catalogSource === "sample") {
-    return { rating: 0, confidence: 0 };
-  }
-  const comparison = movie.peer_comparison;
-  const rating = Number(comparison?.balanced_percentile) || 0;
-  const confidence = Number(comparison?.rating_confidence) || 0;
-  return { rating, confidence };
-}
-
-function moodMatchScore(movie, targets) {
-  const profile = moodProfile(movie);
-  const dimensions = Object.keys(targets);
-  const distance = Math.sqrt(
-    dimensions.reduce((total, mood) => total + (profile[mood] - targets[mood]) ** 2, 0)
-      / dimensions.length,
-  );
-  const fit = Math.max(0, 100 - distance * 20);
-  const quality = qualityScore(movie);
-  return fit * 0.84 + quality.rating * 0.12 + quality.confidence * 0.04;
-}
-
-function pearsonCorrelation(left, right) {
-  const leftValues = MOOD_KEYS.map((mood) => left[mood]);
-  const rightValues = MOOD_KEYS.map((mood) => right[mood]);
-  const leftMean = leftValues.reduce((sum, value) => sum + value, 0) / leftValues.length;
-  const rightMean = rightValues.reduce((sum, value) => sum + value, 0) / rightValues.length;
-  let numerator = 0;
-  let leftVariance = 0;
-  let rightVariance = 0;
-
-  leftValues.forEach((value, index) => {
-    const leftDelta = value - leftMean;
-    const rightDelta = rightValues[index] - rightMean;
-    numerator += leftDelta * rightDelta;
-    leftVariance += leftDelta ** 2;
-    rightVariance += rightDelta ** 2;
-  });
-
-  const denominator = Math.sqrt(leftVariance * rightVariance);
-  if (denominator < 1e-9) {
-    const rootMeanSquareDifference = Math.sqrt(
-      leftValues.reduce((sum, value, index) => sum + (value - rightValues[index]) ** 2, 0)
-        / leftValues.length,
-    );
-    return 1 - rootMeanSquareDifference / 5;
-  }
-  return Math.max(-1, Math.min(1, numerator / denominator));
-}
-
-function similarMatchScore(movie, referenceMovies) {
-  const candidateProfile = moodProfile(movie);
-  const averageCorrelation = referenceMovies.reduce(
-    (sum, reference) => sum + pearsonCorrelation(candidateProfile, moodProfile(reference)),
-    0,
-  ) / referenceMovies.length;
-  const fit = (averageCorrelation + 1) * 50;
-  const quality = qualityScore(movie);
-  return fit * 0.84 + quality.rating * 0.12 + quality.confidence * 0.04;
-}
-
-function selectedRegionMatches(movie, selection) {
-  if (selection === "all") {
-    return true;
-  }
-  const countries = movie.production_countries || [];
-  if (selection === "other") {
-    const known = new Set(["IN", "US", "GB", ...REGION_GROUPS.EU, "JP", "CN", "KR", "RU"]);
-    return countries.length > 0 && countries.every((country) => !known.has(country));
-  }
-  if (selection === "EU") {
-    return countries.some((country) => REGION_GROUPS.EU.includes(country));
-  }
-  return countries.includes(selection);
-}
-
-function selectedLanguageMatches(movie, selection) {
-  if (selection === "all") {
-    return true;
-  }
-  if (selection === "other") {
-    return movie.original_language && !KNOWN_LANGUAGES.has(movie.original_language);
-  }
-  return movie.original_language === selection;
-}
-
-function getFilteredMovies() {
-  const query = document.querySelector("#search-input").value.trim().toLocaleLowerCase();
-  const language = document.querySelector("#language-filter").value;
-  const region = document.querySelector("#region-filter").value;
-  const genre = document.querySelector("#genre-filter").value;
-  const includeMature = document.querySelector("#mature-toggle").checked;
-
-  return movies.filter((movie) => {
-    if (!includeMature && maturityLabel(movie)) {
-      return false;
-    }
-    if (!selectedLanguageMatches(movie, language) || !selectedRegionMatches(movie, region)) {
-      return false;
-    }
-    if (genre !== "all" && !(movie.genres || []).includes(genre)) {
-      return false;
-    }
-    if (movie.release_date && movie.release_date > ARCHIVE_CUTOFF) {
-      return false;
-    }
-    if (!query) {
-      return true;
-    }
-    const searchable = [
-      movie.title,
-      movie.original_title,
-      movie.overview,
-      ...(movie.genres || []),
-      ...(movie.production_countries || []).map(countryName),
-    ].join(" ").toLocaleLowerCase();
-    return searchable.includes(query);
-  });
-}
-
-function releaseOrder(left, right) {
-  const leftDate = left.release_date ? new Date(`${left.release_date}T00:00:00Z`) : new Date(0);
-  const rightDate = right.release_date ? new Date(`${right.release_date}T00:00:00Z`) : new Date(0);
-  return rightDate - leftDate;
-}
-
-function sortMovies(list) {
-  const sortBy = document.querySelector("#sort-filter").value;
-  return list.sort((left, right) => {
-    if (sortBy === "peer") {
-      return (Number(right.peer_comparison?.balanced_percentile) || -1)
-        - (Number(left.peer_comparison?.balanced_percentile) || -1);
-    }
-    if (sortBy === "rating") {
-      return (Number(right.vote_average) || 0) - (Number(left.vote_average) || 0);
-    }
-    if (sortBy === "popularity") {
-      return (Number(right.popularity) || 0) - (Number(left.popularity) || 0);
-    }
-    if (sortBy === "title") {
-      return left.title.localeCompare(right.title);
-    }
-    return releaseOrder(left, right);
-  });
-}
-
-function renderResults() {
-  let filtered = getFilteredMovies();
-  let scored = null;
-  let heading = "Films to explore";
-
-  if (discoveryMode === "mood") {
-    const targets = activeMoodTargets();
-    if (Object.keys(targets).length === 0) {
-      resultsHeading.textContent = "Choose a mood";
-      resultsCount.textContent = "Turn on at least one mood to get a match.";
-      emptyState.textContent = "Select one or more mood dimensions, then choose “Match my mood”.";
-      emptyState.hidden = false;
-      resultsGrid.replaceChildren();
-      return;
-    }
-    heading = "Your mood matches";
-    scored = filtered.map((movie) => ({ movie, score: moodMatchScore(movie, targets) }))
-      .sort((left, right) => right.score - left.score);
-  } else if (discoveryMode === "similar") {
-    const referenceMovies = favorites
-      .map((favoriteId) => movies.find((movie) => movie.id === favoriteId))
-      .filter(Boolean);
-    if (referenceMovies.length === 0) {
-      resultsHeading.textContent = "Add a favourite film";
-      resultsCount.textContent = "Choose at least one film you love.";
-      emptyState.textContent = "Add a favourite in the panel to find films with a similar mood profile.";
-      emptyState.hidden = false;
-      resultsGrid.replaceChildren();
-      return;
-    }
-    const referenceIds = new Set(referenceMovies.map((movie) => movie.id));
-    filtered = filtered.filter((movie) => !referenceIds.has(movie.id));
-    heading = "Films with a similar feel";
-    scored = filtered.map((movie) => ({
-      movie,
-      score: similarMatchScore(movie, referenceMovies),
-    })).sort((left, right) => right.score - left.score);
-  }
-
-  resultsHeading.textContent = heading;
-  emptyState.hidden = filtered.length > 0;
-  if (filtered.length === 0) {
-    emptyState.textContent = "No films match those filters yet. Try another language, country, or mood.";
-  }
-
-  if (scored) {
-    const visible = scored.slice(0, MAX_RESULTS);
-    resultsCount.textContent = `${visible.length} matches from ${filtered.length} films`;
-    resultsGrid.innerHTML = visible.map(({ movie, score }) => movieCard(movie, score)).join("");
-  } else {
-    const sorted = sortMovies(filtered);
-    const visible = sorted.slice(0, MAX_RESULTS);
-    resultsCount.textContent = `${visible.length} of ${filtered.length} films`;
-    resultsGrid.innerHTML = visible.map((movie) => movieCard(movie)).join("");
-  }
-
-  resultsGrid.querySelectorAll(".poster-image").forEach((image) => {
-    image.addEventListener("error", () => image.remove(), { once: true });
-  });
-}
-
-function populateFilters() {
-  const genres = [...new Set(movies.flatMap((movie) => movie.genres || []))]
-    .sort((left, right) => left.localeCompare(right));
-  const genreFilter = document.querySelector("#genre-filter");
-  genreFilter.innerHTML = '<option value="all">All genres</option>'
-    + genres.map((genre) => `<option value="${escapeHtml(genre)}">${escapeHtml(genre)}</option>`).join("");
-
-  const byTitle = [...movies].sort((left, right) => left.title.localeCompare(right.title));
-  favoriteFilmSelect.innerHTML = '<option value="">Choose a film…</option>'
-    + byTitle.map((movie) => (
-      `<option value="${escapeHtml(movie.id)}">${escapeHtml(movie.title)} (${escapeHtml(movie.release_date?.slice(0, 4) || "n/a")})</option>`
-    )).join("");
-}
-
-function renderFavorites() {
-  favoriteList.innerHTML = favorites.map((favoriteId) => {
-    const movie = movies.find((candidate) => candidate.id === favoriteId);
-    if (!movie) {
+    const url = new URL(movie.source_url);
+    if (url.protocol !== "https:" || url.hostname !== "en.wikipedia.org") {
       return "";
     }
-    return `<span class="favorite-chip">${escapeHtml(movie.title)}<button type="button" data-remove-favorite="${escapeHtml(favoriteId)}" aria-label="Remove ${escapeHtml(movie.title)}">×</button></span>`;
-  }).join("");
-  addFavoriteButton.disabled = !favoriteFilmSelect.value
-    || favorites.includes(favoriteFilmSelect.value)
-    || favorites.length >= 3;
+    return `<a class="source-link" href="${escapeHtml(url.href)}" target="_blank" rel="noreferrer">Reference ↗</a>`;
+  } catch {
+    return "";
+  }
 }
 
-function setCatalogStatus(catalog) {
-  catalogSource = catalog.source || "unknown";
-  const sortFilter = document.querySelector("#sort-filter");
-  sortFilter.querySelector('[value="rating"]').disabled = catalogSource === "sample";
-  sortFilter.querySelector('[value="popularity"]').disabled = catalogSource === "sample";
-  sortFilter.querySelector('[value="peer"]').disabled = !movies.some((movie) => movie.peer_comparison);
-  document.querySelector("#mature-toggle").disabled = catalogSource === "sample";
+function movieMeta(movie) {
+  return `${movie.year} · ${languageName(movie.original_language)}`;
+}
 
-  catalogStatus.textContent = catalogSource === "sample"
-    ? "Illustrative sample only · verified film data is not loaded"
-    : `${catalog.movie_count || movies.length} films · static archive`;
+function renderTicker() {
+  const featuredMovies = movies.filter((movie) => movie.featured);
+  const cards = featuredMovies.map((movie) => `
+    <button class="ticker-card" type="button" data-film-id="${escapeHtml(movie.id)}">
+      <span class="ticker-card-language">${escapeHtml(languageName(movie.original_language))}</span>
+      <span class="ticker-card-title">${escapeHtml(movie.title)}</span>
+      <span class="ticker-card-year">${escapeHtml(movie.year)}</span>
+    </button>
+  `).join("");
+  const repeatedTitles = featuredMovies.map((movie) => `
+    <span class="ticker-card ticker-card-copy" aria-hidden="true">
+      <span class="ticker-card-language">${escapeHtml(languageName(movie.original_language))}</span>
+      <span class="ticker-card-title">${escapeHtml(movie.title)}</span>
+      <span class="ticker-card-year">${escapeHtml(movie.year)}</span>
+    </span>
+  `).join("");
+  tickerTrack.innerHTML = `${cards}${repeatedTitles}`;
+}
 
-  const snapshotDate = catalog.snapshot_date || ARCHIVE_CUTOFF;
-  catalogUpdated.textContent = catalogSource === "sample"
-    ? "Planned snapshot: 14 Dec 2026"
-    : `Snapshot through ${formatDate(snapshotDate)}`;
+function renderRoot(movie) {
+  selectedFilmContainer.innerHTML = `
+    <article class="selected-film-card">
+      <p class="eyebrow">YOUR STARTING FILM</p>
+      <h3>${escapeHtml(movie.title)}</h3>
+      <p class="selected-film-meta">${escapeHtml(movieMeta(movie))}</p>
+      <p class="selected-film-director">Directed by <strong>${escapeHtml(movie.director)}</strong></p>
+      <div class="tag-list">
+        ${(movie.genres || []).map((genre) => `<span class="movie-tag genre-tag">${escapeHtml(genre)}</span>`).join("")}
+      </div>
+      ${verifiedSourceLink(movie)}
+    </article>
+  `;
+}
+
+function renderFilmNode(movie, selected) {
+  const reasons = connectionReasons(selected, movie);
+  const reasonMarkup = reasons.length
+    ? reasons.map(({ label, kind }) => `<span class="movie-tag ${kind}-tag">${escapeHtml(label)}</span>`).join("")
+    : '<span class="connection-note">Same director</span>';
+  const ratingGap = ratingDistance(selected, movie);
+  const ratingMarkup = ratingGap === null
+    ? ""
+    : `<span class="rating-context">Peer comparison distance: ${Math.round(ratingGap)} percentile points</span>`;
+
+  return `
+    <article class="film-node">
+      <button class="film-node-select" type="button" data-film-id="${escapeHtml(movie.id)}">
+        <span class="film-node-title">${escapeHtml(movie.title)}</span>
+        <span class="film-node-meta">${escapeHtml(movieMeta(movie))}</span>
+        <span class="film-node-director">${escapeHtml(movie.director)}</span>
+        <span class="tag-list">${reasonMarkup}</span>
+        ${ratingMarkup}
+      </button>
+      ${verifiedSourceLink(movie)}
+    </article>
+  `;
+}
+
+function groupMarkup({ id, title, description, films, selected, emptyMessage }) {
+  const nodes = films.length
+    ? `<div class="network-nodes">${films.map((film) => renderFilmNode(film, selected)).join("")}</div>`
+    : `<p class="network-empty">${escapeHtml(emptyMessage)}</p>`;
+
+  return `
+    <section class="network-group network-group-${escapeHtml(id)}" data-network-group>
+      <div class="network-group-heading">
+        <span class="group-index">${escapeHtml(id)}</span>
+        <h3>${escapeHtml(title)}</h3>
+        <p>${escapeHtml(description)}</p>
+      </div>
+      ${nodes}
+    </section>
+  `;
+}
+
+function orderedMatches(selected, predicate) {
+  return movies
+    .filter((movie) => movie.id !== selected.id && movie.director !== selected.director)
+    .filter(predicate)
+    .filter(matchesFilters)
+    .map((movie) => ({
+      movie,
+      score: connectionScore(selected, movie),
+      reasons: connectionReasons(selected, movie),
+    }))
+    .filter(({ score, reasons }) => score > 0 && reasons.length > 0)
+    .sort((left, right) => right.score - left.score || left.movie.title.localeCompare(right.movie.title))
+    .slice(0, 8)
+    .map(({ movie }) => movie);
+}
+
+function renderNetwork(movie) {
+  currentFilm = movie;
+  renderRoot(movie);
+
+  const directorFilms = movies
+    .filter((candidate) => candidate.id !== movie.id && candidate.director === movie.director)
+    .filter(matchesFilters)
+    .sort((left, right) => left.year - right.year || left.title.localeCompare(right.title));
+  const indianMatches = orderedMatches(movie, (candidate) => isIndianFilm(candidate));
+  const internationalMatches = orderedMatches(
+    movie,
+    (candidate) => candidate.original_language === "en" && !isIndianFilm(candidate),
+  );
+
+  networkGroups.innerHTML = [
+    groupMarkup({
+      id: "01",
+      title: `Other works by ${movie.director}`,
+      description: "Titles by the same director in this curated set.",
+      films: directorFilms,
+      selected: movie,
+      emptyMessage: "No other film by this director matches the selected filters in this starter set.",
+    }),
+    groupMarkup({
+      id: "02",
+      title: "Indian film connections",
+      description: "Shared genres and story themes, across Indian languages.",
+      films: indianMatches,
+      selected: movie,
+      emptyMessage: "No Indian title with matching filters and shared themes is in this starter set.",
+    }),
+    groupMarkup({
+      id: "03",
+      title: "International English-language",
+      description: "English-language connections appear after Indian films.",
+      films: internationalMatches,
+      selected: movie,
+      emptyMessage: "No English-language title with matching filters and shared themes is in this starter set.",
+    }),
+  ].join("");
+
+  searchInput.value = movie.title;
+  searchStatus.textContent = "";
+  requestAnimationFrame(drawNetworkLinks);
+}
+
+function drawNetworkLinks() {
+  if (!currentFilm || !networkShell || !networkLinks) {
+    return;
+  }
+
+  const shellRect = networkShell.getBoundingClientRect();
+  const rootRect = selectedFilmContainer.getBoundingClientRect();
+  const width = Math.max(1, networkShell.scrollWidth);
+  const height = Math.max(1, networkShell.scrollHeight);
+  const rootX = rootRect.left - shellRect.left + rootRect.width / 2;
+  const rootY = rootRect.bottom - shellRect.top;
+  networkLinks.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  networkLinks.setAttribute("width", String(width));
+  networkLinks.setAttribute("height", String(height));
+
+  const paths = [...networkGroups.querySelectorAll("[data-network-group]")].map((group) => {
+    const heading = group.querySelector(".network-group-heading");
+    const targetRect = heading.getBoundingClientRect();
+    const targetX = targetRect.left - shellRect.left + targetRect.width / 2;
+    const targetY = targetRect.top - shellRect.top;
+    const curve = Math.max(36, (targetY - rootY) * 0.45);
+    return `<path d="M ${rootX} ${rootY} C ${rootX} ${rootY + curve}, ${targetX} ${targetY - curve}, ${targetX} ${targetY}"></path>`;
+  });
+  networkLinks.innerHTML = paths.join("");
+}
+
+function selectFilm(movie) {
+  renderNetwork(movie);
+}
+
+function findFilm(query) {
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  return movies.find((movie) => movie.title.toLocaleLowerCase() === normalizedQuery)
+    || movies.find((movie) => movie.id === normalizedQuery);
+}
+
+function exploreSearch() {
+  const movie = findFilm(searchInput.value);
+  if (!movie) {
+    searchStatus.textContent = "Choose a title from the suggestions or featured film strip.";
+    return;
+  }
+  selectFilm(movie);
+}
+
+function validateCatalog(catalog) {
+  if (!Array.isArray(catalog.movies) || !Array.isArray(catalog.featured_ids)) {
+    throw new Error("The curated film file is missing its movie list or featured title list.");
+  }
+
+  const ids = new Set(catalog.movies.map((movie) => movie.id));
+  if (ids.size !== catalog.movies.length || catalog.featured_ids.some((id) => !ids.has(id))) {
+    throw new Error("The curated film file contains duplicate or missing film IDs.");
+  }
+
+  if (catalog.featured_ids.length !== 20) {
+    throw new Error("The featured film set must contain exactly 20 titles.");
+  }
+
+  const featured = catalog.featured_ids.map((id) => catalog.movies.find((movie) => movie.id === id));
+  const languageCounts = new Map();
+  featured.forEach((movie) => {
+    if (!movie || !isIndianFilm(movie)) {
+      throw new Error("Every featured title must be an Indian film.");
+    }
+    languageCounts.set(movie.original_language, (languageCounts.get(movie.original_language) || 0) + 1);
+  });
+  if (LANGUAGE_ORDER.some((language) => languageCounts.get(language) !== 4)) {
+    throw new Error("The featured set must have four titles in each of the five selected languages.");
+  }
+
+  return catalog;
+}
+
+function renderSearchOptions() {
+  movieOptions.innerHTML = movies
+    .map((movie) => `<option value="${escapeHtml(movie.title)}">${escapeHtml(movieMeta(movie))}</option>`)
+    .join("");
+
+  const languages = [...new Set(movies.map((movie) => movie.original_language))]
+    .sort((left, right) => {
+      const leftOrder = LANGUAGE_ORDER.includes(left) ? LANGUAGE_ORDER.indexOf(left) : LANGUAGE_ORDER.length;
+      const rightOrder = LANGUAGE_ORDER.includes(right) ? LANGUAGE_ORDER.indexOf(right) : LANGUAGE_ORDER.length;
+      return leftOrder - rightOrder || languageName(left).localeCompare(languageName(right));
+    });
+  languageFilter.innerHTML = `<option value="all">All languages</option>${languages
+    .map((language) => `<option value="${escapeHtml(language)}">${escapeHtml(languageName(language))}</option>`)
+    .join("")}`;
+
+  const genres = [...new Set(movies.flatMap((movie) => movie.genres || []))]
+    .sort((left, right) => left.localeCompare(right));
+  genreFilter.innerHTML = `<option value="all">All genres</option>${genres
+    .map((genre) => `<option value="${escapeHtml(genre.toLowerCase())}">${escapeHtml(genre)}</option>`)
+    .join("")}`;
+
+  const countries = [...new Set(movies.flatMap((movie) => movie.production_countries || []))]
+    .sort((left, right) => countryName(left).localeCompare(countryName(right)));
+  countryFilter.innerHTML = `<option value="all">All countries</option>${countries
+    .map((country) => `<option value="${escapeHtml(country)}">${escapeHtml(countryName(country))}</option>`)
+    .join("")}`;
 }
 
 async function loadCatalog() {
   try {
-    const response = await fetch("./data/movies.json");
+    const response = await fetch("./data/curated_films.json");
     if (!response.ok) {
-      throw new Error(`Catalogue request failed (HTTP ${response.status}).`);
+      throw new Error(`Could not load curated film data (${response.status}).`);
     }
-    const catalog = await response.json();
-    if (!Array.isArray(catalog.movies)) {
-      throw new Error("Catalogue data is missing its movies list.");
-    }
+    const catalog = validateCatalog(await response.json());
     movies = catalog.movies;
-    setCatalogStatus(catalog);
-    populateFilters();
-    renderFavorites();
-    renderResults();
+    ratingsVerified = catalog.ratings_verified === true;
+
+    const featuredCount = catalog.featured_ids.length;
+    catalogStatus.textContent = `${featuredCount} curated Indian films · ${movies.length - featuredCount} supporting titles · not a ranking`;
+    catalogUpdated.textContent = `Curated ${catalog.snapshot_date}`;
+    renderTicker();
+    renderSearchOptions();
+
+    const initialFilm = movies.find((movie) => movie.id === "ee-nagaraniki-emaindi") || movies[0];
+    if (!initialFilm) {
+      throw new Error("The curated film file does not contain any titles to explore.");
+    }
+    selectFilm(initialFilm);
   } catch (error) {
-    catalogStatus.textContent = "The catalogue could not be loaded.";
-    catalogUpdated.textContent = "";
-    errorState.textContent = `${error.message} Run the local web server from the project folder and reload.`;
-    errorState.hidden = false;
-    resultsGrid.replaceChildren();
-    resultsCount.textContent = "No catalogue available";
-    console.error("Could not load the WorthYourTime catalogue:", error);
+    catalogStatus.textContent = "The curated film set could not be loaded.";
+    searchStatus.textContent = error instanceof Error ? error.message : "An unexpected error occurred while loading films.";
+    console.error("Could not load the curated film set.", error);
   }
 }
 
-document.querySelectorAll(".mood-range").forEach((input) => {
-  input.addEventListener("input", () => {
-    document.querySelector(`[data-value-for="${input.dataset.mood}"]`).textContent = input.value;
-    if (discoveryMode === "mood") {
-      renderResults();
+searchButton.addEventListener("click", exploreSearch);
+searchInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    exploreSearch();
+  }
+});
+searchInput.addEventListener("input", () => {
+  searchStatus.textContent = "";
+});
+for (const filter of [languageFilter, genreFilter, countryFilter]) {
+  filter.addEventListener("change", () => {
+    if (currentFilm) {
+      renderNetwork(currentFilm);
     }
   });
-});
+}
 
-document.querySelectorAll(".mood-use").forEach((input) => {
-  input.addEventListener("change", () => {
-    if (discoveryMode === "mood") {
-      renderResults();
-    }
-  });
-});
-
-[
-  "#search-input",
-  "#language-filter",
-  "#region-filter",
-  "#genre-filter",
-  "#mature-toggle",
-  "#sort-filter",
-].forEach((selector) => {
-  document.querySelector(selector).addEventListener(
-    selector === "#search-input" ? "input" : "change",
-    renderResults,
-  );
-});
-
-document.querySelector("#mood-search").addEventListener("click", () => {
-  discoveryMode = "mood";
-  renderResults();
-});
-
-document.querySelector("#similar-search").addEventListener("click", () => {
-  discoveryMode = "similar";
-  renderResults();
-});
-
-favoriteFilmSelect.addEventListener("change", renderFavorites);
-
-addFavoriteButton.addEventListener("click", () => {
-  const filmId = favoriteFilmSelect.value;
-  if (!filmId || favorites.includes(filmId) || favorites.length >= 3) {
+document.addEventListener("click", (event) => {
+  const filmButton = event.target.closest("[data-film-id]");
+  if (!filmButton || !movies.length) {
     return;
   }
-  favorites.push(filmId);
-  favoriteFilmSelect.value = "";
-  renderFavorites();
+  const movie = movies.find((entry) => entry.id === filmButton.dataset.filmId);
+  if (movie) {
+    selectFilm(movie);
+  }
 });
 
-favoriteList.addEventListener("click", (event) => {
-  const removeButton = event.target.closest("[data-remove-favorite]");
-  if (!removeButton) {
-    return;
-  }
-  favorites = favorites.filter((favoriteId) => favoriteId !== removeButton.dataset.removeFavorite);
-  renderFavorites();
-  if (discoveryMode === "similar") {
-    renderResults();
-  }
+tickerToggle.addEventListener("click", () => {
+  const paused = tickerTrack.classList.toggle("is-paused");
+  tickerToggle.setAttribute("aria-pressed", String(paused));
+  tickerToggle.textContent = paused ? "Resume titles" : "Pause titles";
 });
+
+if ("ResizeObserver" in window) {
+  new ResizeObserver(drawNetworkLinks).observe(networkShell);
+} else {
+  window.addEventListener("resize", drawNetworkLinks);
+}
+window.addEventListener("load", drawNetworkLinks);
 
 loadCatalog();
